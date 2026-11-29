@@ -75,16 +75,34 @@ def crescent(cx, cy, r, color, mask_id):
 def build_svg(display, theme):
     c = THEMES[theme]
     base = 86
-    word_d, _ = outline(display, "NyxiYT", 92, 74, base, tracking=-0.035)
+    word_d, word_w = outline(display, "NyxiYT", 92, 74, base, tracking=-0.035)
+    sx = 74 + word_w + 14  # stars just past the wordmark
     rule_y = H - 1.5
+    # Plays once on load (rise, then the rule draws); the three stars twinkle slowly. Off for reduced motion.
+    style = (
+        "<style>"
+        ".m{animation:rise .9s cubic-bezier(.22,1,.36,1) both}"
+        ".w{animation:rise .9s .12s cubic-bezier(.22,1,.36,1) both}"
+        ".r{transform-box:fill-box;transform-origin:left;animation:draw 1.1s .35s cubic-bezier(.22,1,.36,1) both}"
+        ".s{animation:tw 5s ease-in-out infinite}.s2{animation-delay:-1.7s}.s3{animation-delay:-3.4s}"
+        "@keyframes rise{from{opacity:0;transform:translateY(10px)}}"
+        "@keyframes draw{from{transform:scaleX(0)}}"
+        "@keyframes tw{0%,100%{opacity:.25}50%{opacity:1}}"
+        "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
+        "</style>"
+    )
+    stars = "".join(
+        f'<circle class="s {k}" cx="{x}" cy="{y}" r="{r}" fill="{c["accent"]}"/>'
+        for k, x, y, r in (("", sx, 22, 2.2), ("s2", sx + 26, 40, 1.4), ("s3", sx + 50, 14, 1.7))
+    )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
         f'role="img" aria-label="NyxiYT">'
-        f"<title>NyxiYT</title>"
-        + crescent(30, base - 33, 26, c["accent"], f"m-{theme}")
-        + f'<path d="{word_d}" fill="{c["fg"]}"/>'
+        f"<title>NyxiYT</title>{style}{stars}"
+        f'<g class="m">' + crescent(30, base - 33, 26, c["accent"], f"m-{theme}") + "</g>"
+        f'<path class="w" d="{word_d}" fill="{c["fg"]}"/>'
         f'<rect x="0" y="{rule_y - 0.5}" width="{W}" height="1" fill="{c["line"]}"/>'
-        f'<rect x="0" y="{rule_y - 1.5}" width="56" height="3" fill="{c["accent"]}"/>'
+        f'<rect class="r" x="0" y="{rule_y - 1.5}" width="56" height="3" fill="{c["accent"]}"/>'
         "</svg>\n"
     )
 
