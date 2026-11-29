@@ -13,7 +13,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
-W, H = 880, 140
+W, H = 880, 84
 
 THEMES = {
     # Colours sit on GitHub's own canvas (#0d1117 / #ffffff); the accent is the night blue of YT Download Manager.
@@ -74,9 +74,9 @@ def crescent(cx, cy, r, color, mask_id):
 
 def build_svg(display, theme):
     c = THEMES[theme]
-    base = 86
-    word_d, word_w = outline(display, "NyxiYT", 92, 74, base, tracking=-0.035)
-    sx = 74 + word_w + 14  # stars just past the wordmark
+    base = 60
+    word_d, word_w = outline(display, "NyxiYT", 64, 52, base, tracking=-0.035)
+    sx = 52 + word_w + 12  # stars just past the wordmark
     rule_y = H - 1.5
     # Plays once on load (rise, then the rule draws); the three stars twinkle slowly. Off for reduced motion.
     style = (
@@ -93,13 +93,13 @@ def build_svg(display, theme):
     )
     stars = "".join(
         f'<circle class="s {k}" cx="{x}" cy="{y}" r="{r}" fill="{c["accent"]}"/>'
-        for k, x, y, r in (("", sx, 22, 2.2), ("s2", sx + 26, 40, 1.4), ("s3", sx + 50, 14, 1.7))
+        for k, x, y, r in (("", sx, 16, 2), ("s2", sx + 22, 30, 1.3), ("s3", sx + 42, 9, 1.6))
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
         f'role="img" aria-label="NyxiYT">'
         f"<title>NyxiYT</title>{style}{stars}"
-        f'<g class="m">' + crescent(30, base - 33, 26, c["accent"], f"m-{theme}") + "</g>"
+        f'<g class="m">' + crescent(21, base - 23, 18, c["accent"], f"m-{theme}") + "</g>"
         f'<path class="w" d="{word_d}" fill="{c["fg"]}"/>'
         f'<rect x="0" y="{rule_y - 0.5}" width="{W}" height="1" fill="{c["line"]}"/>'
         f'<rect class="r" x="0" y="{rule_y - 1.5}" width="56" height="3" fill="{c["accent"]}"/>'
