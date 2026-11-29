@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [scripts/**, .github/workflows/profile.yml]
+    paths: [scripts/**, page/**, .github/workflows/profile.yml]
 
 permissions:
   contents: write
@@ -27,6 +27,8 @@ jobs:
       - run: node scripts/graphs.mjs dist
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The interactive page (GitHub Pages serves the output branch) reads dist/data.json.
+      - run: cp page/index.html dist/ && touch dist/.nojekyll
       # Generated files live on their own branch, replaced each run, so main keeps a clean history.
       - name: Publish to the output branch
         working-directory: dist

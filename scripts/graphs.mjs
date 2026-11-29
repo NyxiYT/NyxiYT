@@ -26,7 +26,7 @@ const res = await fetch("https://api.github.com/graphql", {
   method: "POST",
   headers: { Authorization: `Bearer ${TOKEN}`, "User-Agent": "profile-calendar" },
   body: JSON.stringify({ query: `{ user(login: "${USER}") { contributionsCollection { contributionCalendar {
-    totalContributions weeks { contributionDays { contributionCount contributionLevel weekday } } } } } }` }),
+    totalContributions weeks { contributionDays { date contributionCount contributionLevel weekday } } } } } }` }),
 });
 const body = await res.json();
 if (!res.ok || body.errors) throw new Error(JSON.stringify(body.errors || body));
@@ -67,9 +67,11 @@ function svg(c) {
 }
 
 await mkdir(OUT, { recursive: true });
-const days = cal.weeks.map((w) => w.contributionDays.map((d) => ({ count: d.contributionCount, level: LEVEL[d.contributionLevel], weekday: d.weekday })));
+const days = cal.weeks.map((w) => w.contributionDays.map((d) => ({ date: d.date, count: d.contributionCount, level: LEVEL[d.contributionLevel], weekday: d.weekday })));
 for (const [theme, c] of Object.entries(THEMES)) {
   await writeFile(`${OUT}/calendar-3d-${theme}.svg`, svg(c));
   await writeFile(`${OUT}/snake-${theme}.svg`, snakeSvg(days, c));
 }
+// For the interactive page (page/index.html).
+await writeFile(`${OUT}/data.json`, JSON.stringify({ login: USER, total: cal.totalContributions, weeks: days }));
 console.log(`wrote calendar-3d and snake (dark, light) to ${OUT}`);
