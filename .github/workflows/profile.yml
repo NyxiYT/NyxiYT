@@ -21,16 +21,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: Platane/snk/svg-only@v3
-        with:
-          github_user_name: ${{ github.repository_owner }}
-          outputs: |
-            dist/snake-light.svg?color_snake=#1F2328&color_dots=#EBEEF2,#B5CBF9,#86AAF5,#4F86F0,#2160E8
-            dist/snake-dark.svg?color_snake=#F0F6FC&color_dots=#161B22,#22407F,#2A4EA3,#3463CF,#6E9BFF
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: node scripts/calendar3d.mjs dist
+      - run: node scripts/graphs.mjs dist
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Generated files live on their own branch, replaced each run, so main keeps a clean history.

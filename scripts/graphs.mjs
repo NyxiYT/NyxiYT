@@ -1,6 +1,7 @@
-// Draws the past year's contributions as a 3D calendar, dark and light SVG, full README width.
-// Node 20+, no dependencies. Needs GITHUB_TOKEN (GraphQL).   node scripts/calendar3d.mjs [outDir]
+// Draws the past year's contributions twice, dark and light, full README width: a 3D calendar and the snake.
+// Node 20+, no dependencies. Needs GITHUB_TOKEN (GraphQL).   node scripts/graphs.mjs [outDir]
 import { mkdir, writeFile } from "node:fs/promises";
+import { snakeSvg } from "./snake.mjs";
 
 const USER = process.env.PROFILE_USER || "NyxiYT";
 const OUT = process.argv[2] || "dist";
@@ -8,8 +9,8 @@ const TOKEN = process.env.GITHUB_TOKEN;
 if (!TOKEN) throw new Error("GITHUB_TOKEN is required");
 
 const THEMES = {
-  dark: { shade: "#000000", levels: ["#1B222C", "#22407F", "#2A4EA3", "#3463CF", "#6E9BFF"] },
-  light: { shade: "#0C1220", levels: ["#E4E8EE", "#B5CBF9", "#86AAF5", "#4F86F0", "#2160E8"] },
+  dark: { fg: "#F0F6FC", accent: "#6E9BFF", shade: "#000000", levels: ["#1B222C", "#22407F", "#2A4EA3", "#3463CF", "#6E9BFF"] },
+  light: { fg: "#1F2328", accent: "#2160E8", shade: "#0C1220", levels: ["#E4E8EE", "#B5CBF9", "#86AAF5", "#4F86F0", "#2160E8"] },
 };
 const LEVEL = { NONE: 0, FIRST_QUARTILE: 1, SECOND_QUARTILE: 2, THIRD_QUARTILE: 3, FOURTH_QUARTILE: 4 };
 // Weeks run right and slightly down, weekdays run left and down; bars rise up to MAX_H with the day's count.
@@ -66,5 +67,9 @@ function svg(c) {
 }
 
 await mkdir(OUT, { recursive: true });
-for (const [theme, c] of Object.entries(THEMES)) await writeFile(`${OUT}/calendar-3d-${theme}.svg`, svg(c));
-console.log(`wrote calendar-3d-{dark,light}.svg to ${OUT}`);
+const days = cal.weeks.map((w) => w.contributionDays.map((d) => ({ count: d.contributionCount, level: LEVEL[d.contributionLevel], weekday: d.weekday })));
+for (const [theme, c] of Object.entries(THEMES)) {
+  await writeFile(`${OUT}/calendar-3d-${theme}.svg`, svg(c));
+  await writeFile(`${OUT}/snake-${theme}.svg`, snakeSvg(days, c));
+}
+console.log(`wrote calendar-3d and snake (dark, light) to ${OUT}`);
