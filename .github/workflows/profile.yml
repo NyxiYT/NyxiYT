@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: node scripts/cards.mjs dist
+      - run: node scripts/calendar3d.mjs dist
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Generated files live on their own branch, replaced each run, so main keeps a clean history.
