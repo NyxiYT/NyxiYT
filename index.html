@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NyxiYT · contributions</title>
+<meta name="description" content="NyxiYT's contribution year as a 3D graph and a snake game.">
+<style>
+:root{color-scheme:light dark;--bg:#ffffff;--fg:#1F2328;--muted:#59636E;--line:#D1D9E0;--accent:#2160E8;--shade:#0C1220;
+  --l0:#E4E8EE;--l1:#B5CBF9;--l2:#86AAF5;--l3:#4F86F0;--l4:#2160E8;--tip:#1F2328;--tipfg:#FFFFFF}
+@media (prefers-color-scheme:dark){:root{--bg:#0D1117;--fg:#F0F6FC;--muted:#9198A1;--line:#3D444D;--accent:#6E9BFF;--shade:#000000;
+  --l0:#1B222C;--l1:#22407F;--l2:#2A4EA3;--l3:#3463CF;--l4:#6E9BFF;--tip:#3D444D;--tipfg:#F0F6FC}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+main{max-width:920px;margin:0 auto;padding:28px 20px 40px}
+header{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:22px}
+header h1{font-size:26px;letter-spacing:-.02em;margin:0;font-weight:700}
+header a{margin-left:auto;color:var(--accent);text-decoration:none;font-size:13px}
+header a:hover{text-decoration:underline}
+section{margin-bottom:34px}
+h2{font-size:16px;font-weight:600;margin:0}
+.hint{color:var(--muted);font-size:13px;margin:2px 0 10px}
+#graph svg{display:block;width:100%;height:auto;touch-action:none;cursor:grab;user-select:none}
+#graph svg.drag{cursor:grabbing}
+#board{display:block;width:100%;touch-action:none;cursor:crosshair}
+.status{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:8px}
+.status b{color:var(--fg);font-weight:600}
+#tip{position:fixed;left:0;top:0;pointer-events:none;background:var(--tip);color:var(--tipfg);font-size:12px;line-height:1;padding:7px 9px;
+  border-radius:6px;white-space:nowrap;opacity:0;transform:translate(-50%,calc(-100% - 10px))}
+#tip.on{opacity:1}
+@media (prefers-reduced-motion:no-preference){#tip{transition:opacity .08s}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg width="22" height="22" viewBox="0 0 52 52" aria-hidden="true"><mask id="m"><rect width="52" height="52" fill="#fff"/><circle cx="36.9" cy="18.2" r="22.4" fill="#000"/></mask><circle cx="26" cy="26" r="26" fill="var(--accent)" mask="url(#m)"/></svg>
+    <h1>NyxiYT</h1>
+    <a href="https://github.com/NyxiYT">Back to the profile</a>
+  </header>
+
+  <section id="graph" aria-labelledby="g-title">
+    <h2 id="g-title"><span id="total">Contributions</span></h2>
+    <p class="hint">Drag to turn the year around. Hover a block to see its day; double-click to reset the view.</p>
+    <svg role="img" aria-label="Contributions in the last year as a 3D graph"></svg>
+  </section>
+
+  <section id="snake" aria-labelledby="s-title">
+    <h2 id="s-title">Snake</h2>
+    <p class="hint">Arrow keys or WASD to steer, or swipe on the board. Every contribution day is food worth its count. The edges wrap.</p>
+    <canvas id="board" aria-label="Snake game on the contribution grid"></canvas>
+    <div class="status"><span id="status">Loading…</span><span id="best"></span></div>
+  </section>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const tip = $("#tip");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let C;
+const readColors = () => {
+  const st = getComputedStyle(document.documentElement), v = (k) => st.getPropertyValue(k).trim();
+  C = { fg: v("--fg"), accent: v("--accent"), shade: v("--shade"), levels: [0, 1, 2, 3, 4].map((i) => v(`--l${i}`)) };
+};
+readColors();
+function mix(hex, to, k) {
+  const a = hex.match(/\w\w/g).map((h) => parseInt(h, 16)), b = to.match(/\w\w/g).map((h) => parseInt(h, 16));
+  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, "0")).join("");
+}
+
+// Same wording as GitHub's own graph: "1 contribution on May 31st."
+const ord = (d) => d + ((d % 100 >= 11 && d % 100 <= 13) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[d % 10] || "th");
+function label(day) {
+  const dt = new Date(day.date + "T00:00:00Z");
+  const when = `${dt.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })} ${ord(dt.getUTCDate())}`;
+  return day.count ? `${day.count} contribution${day.count > 1 ? "s" : ""} on ${when}.` : `No contributions on ${when}.`;
+}
+const showTip = (text, x, y) => { tip.textContent = text; tip.style.left = x + "px"; tip.style.top = y + "px"; tip.classList.add("on"); };
+const hideTip = () => tip.classList.remove("on");
+
+const data = await (await fetch("data.json", { cache: "no-cache" })).json();
+const n = data.weeks.length;
+const days = data.weeks.flatMap((w, x) => w.map((d) => ({ ...d, x, y: d.weekday })));
+const dayAt = new Map(days.map((d) => [`${d.x},${d.y}`, d]));
+$("#total").textContent = `${data.total.toLocaleString("en-US")} contributions in the last year`;
+
+/* ---------- 3D graph: orthographic view, yaw/pitch from dragging, painter's order per frame ---------- */
+const NS = "http://www.w3.org/2000/svg", g3 = $("#graph svg");
+const K = 0.82, MAXH = 6, S = 16, YAW0 = -0.38, PITCH0 = 0.62, YAW = [-1.2, 0.45], PITCH = [0.3, 1.15];
+let yaw = YAW0, pitch = PITCH0;
+const top = Math.max(1, ...days.map((d) => d.count));
+const proj = (x, y, z) => {
+  const c = Math.cos(yaw), s = Math.sin(yaw), xr = x * c - z * s, zr = x * s + z * c;
+  return [xr * S, (zr * Math.sin(pitch) - y * Math.cos(pitch)) * S, zr * Math.cos(pitch) + y * Math.sin(pitch)];
+};
+const blocks = days.map((d) => {
+  const el = document.createElementNS(NS, "g");
+  const faces = [0, 1, 2].map(() => el.appendChild(document.createElementNS(NS, "polygon")));
+  const h = d.count ? 0.35 + (MAXH - 0.35) * Math.pow(d.count / top, 0.7) : 0;
+  el.addEventListener("pointermove", (e) => { if (!dragging) showTip(label(d), e.clientX, e.clientY); });
+  el.addEventListener("pointerleave", hideTip);
+  return { d, el, faces, h, x0: d.x - n / 2, z0: d.y - 3.5 };
+});
+// The frame keeps the default view's size and follows the graph as it turns; it zooms out only when the view outgrows it.
+const corners = [[-n / 2, -3.5], [n / 2, -3.5], [-n / 2, 3.5], [n / 2, 3.5]].flatMap(([x, z]) => [[x, 0, z], [x, MAXH, z]]);
+const bbox = () => corners.map((p) => proj(...p)).reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
+const [VW, VH] = (() => { const b = bbox(); return [b[2] - b[0] + 24, b[3] - b[1] + 24]; })();
+function frameView() {
+  const b = bbox(), z = Math.max(1, (b[2] - b[0] + 24) / VW, (b[3] - b[1] + 24) / VH);
+  const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+  g3.setAttribute("viewBox", `${(cx - (VW * z) / 2).toFixed(1)} ${(cy - (VH * z) / 2).toFixed(1)} ${(VW * z).toFixed(1)} ${(VH * z).toFixed(1)}`);
+}
+function render3d() {
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  const pts = (list) => list.map(([x, y, z]) => { const p = proj(x, y, z); return `${p[0].toFixed(1)},${p[1].toFixed(1)}`; }).join(" ");
+  for (const b of blocks) {
+    const { x0, z0, h } = b, fill = C.levels[b.d.level];
+    b.faces[2].setAttribute("points", pts([[x0, h, z0], [x0 + K, h, z0], [x0 + K, h, z0 + K], [x0, h, z0 + K]]));
+    b.faces[2].setAttribute("fill", fill);
+    if (h) {
+      const xs = s > 0 ? x0 + K : x0, zs = c > 0 ? z0 + K : z0; // the two sides facing the viewer
+      b.faces[0].setAttribute("points", pts([[xs, 0, z0], [xs, 0, z0 + K], [xs, h, z0 + K], [xs, h, z0]]));
+      b.faces[0].setAttribute("fill", mix(fill, C.shade, 0.45));
+      b.faces[1].setAttribute("points", pts([[x0, 0, zs], [x0 + K, 0, zs], [x0 + K, h, zs], [x0, h, zs]]));
+      b.faces[1].setAttribute("fill", mix(fill, C.shade, 0.25));
+    }
+    b.depth = proj(x0 + K / 2, 0, z0 + K / 2)[2];
+  }
+  blocks.sort((a, b) => a.depth - b.depth).forEach((b) => g3.appendChild(b.el));
+  frameView();
+}
+let dragging = null, queued = false;
+const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render3d(); }); } };
+const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+g3.addEventListener("pointerdown", (e) => { dragging = { x: e.clientX, y: e.clientY, yaw, pitch }; g3.setPointerCapture(e.pointerId); g3.classList.add("drag"); hideTip(); });
+g3.addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  yaw = clamp(dragging.yaw + (e.clientX - dragging.x) * 0.006, YAW);
+  pitch = clamp(dragging.pitch + (e.clientY - dragging.y) * 0.004, PITCH);
+  redraw();
+});
+const endDrag = () => { dragging = null; g3.classList.remove("drag"); };
+g3.addEventListener("pointerup", endDrag);
+g3.addEventListener("pointercancel", endDrag);
+g3.addEventListener("dblclick", () => { yaw = YAW0; pitch = PITCH0; redraw(); });
+render3d();
+
+/* ---------- Snake: a demo plays until a key or swipe takes over ---------- */
+const cv = $("#board"), ctx = cv.getContext("2d");
+const ROWS = 7, HEAD = 1.3; // rows of headroom above the grid for the "+N" pops
+let cell = 16, W = 0, H = 0, upright = false, ox = 0;
+// Screen position of a game cell: (week, weekday) across on wide screens, weekday across and week down on phones.
+const toScreen = (x, y) => (upright ? [ox + (y + 0.5) * cell, (x + HEAD + 0.5) * cell] : [(x + 0.5) * cell, (y + HEAD + 0.5) * cell]);
+function resize() {
+  W = cv.clientWidth; upright = W < 560;
+  if (upright) { cell = Math.min(W / ROWS, (innerHeight - 160) / (n + HEAD), 28); H = cell * (n + HEAD); ox = (W - cell * ROWS) / 2; }
+  else { cell = W / n; H = cell * (ROWS + HEAD); ox = 0; }
+  cv.style.height = H + "px";
+  const r = devicePixelRatio || 1;
+  cv.width = Math.round(W * r); cv.height = Math.round(H * r);
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
+const foodTotal = days.filter((d) => d.count).length;
+let snake, dir, queue, food, score, eaten, tick, mode, fx, gulp, last = 0;
+let best = +localStorage.getItem("nyx-snake-best") || 0;
+function reset(m) {
+  snake = [[3, 3], [2, 3], [1, 3], [0, 3]]; dir = [1, 0]; queue = [];
+  food = new Map(days.filter((d) => d.count).map((d) => [`${d.x},${d.y}`, d]));
+  score = 0; eaten = 0; tick = m === "play" ? 130 : 95; mode = m; fx = []; gulp = -1e9;
+  status();
+}
+const wrap = (x, y) => [(x + n) % n, (y + ROWS) % ROWS];
+const hits = (x, y, body) => body.some(([a, b]) => a === x && b === y);
+const wdist = (a, b, m) => Math.min(Math.abs(a - b), m - Math.abs(a - b));
+function autopilot() {
+  const [hx, hy] = snake[0], body = snake.slice(0, -1);
+  let bestDir = dir, bestD = Infinity;
+  for (const dv of Object.values(DIRS).slice(0, 4)) {
+    if (dv[0] === -dir[0] && dv[1] === -dir[1]) continue;
+    const [x, y] = wrap(hx + dv[0], hy + dv[1]);
+    if (hits(x, y, body)) continue;
+    let dmin = Infinity;
+    for (const f of food.values()) dmin = Math.min(dmin, wdist(x, f.x, n) + wdist(y, f.y, ROWS));
+    if (dmin < bestD) { bestD = dmin; bestDir = dv; }
+  }
+  return bestDir;
+}
+function step(now) {
+  if (mode === "demo") dir = autopilot();
+  else if (queue.length) dir = queue.shift();
+  const [x, y] = wrap(snake[0][0] + dir[0], snake[0][1] + dir[1]);
+  const key = `${x},${y}`, meal = food.get(key);
+  if (hits(x, y, meal ? snake : snake.slice(0, -1))) {
+    if (mode === "demo") return reset("demo");
+    mode = "over"; saveBest(); return status();
+  }
+  snake.unshift([x, y]);
+  if (!meal) { snake.pop(); return; }
+  food.delete(key); score += meal.count; eaten++; gulp = now;
+  fx.push({ x, y, n: meal.count, t: now });
+  if (mode === "play") tick = Math.max(70, tick - 3);
+  if (!food.size) { if (mode === "demo") return reset("demo"); mode = "won"; saveBest(); }
+  status();
+}
+function saveBest() { if (score > best) { best = score; localStorage.setItem("nyx-snake-best", best); } }
+function status() {
+  const s = $("#status");
+  if (mode === "demo" || mode === "idle") s.innerHTML = "Demo running. <b>Press an arrow key or swipe to play.</b>";
+  else if (mode === "play") s.innerHTML = `Score <b>${score}</b> · ${eaten} of ${foodTotal} days eaten`;
+  else if (mode === "over") s.innerHTML = `Game over at <b>${score}</b> points. Press an arrow key or tap to play again.`;
+  else s.innerHTML = `You ate the whole year: <b>${score}</b> points! Press an arrow key or tap to play again.`;
+  $("#best").textContent = best ? `Best ${best}` : "";
+}
+function steer(dv) {
+  if (mode !== "play") { reset("play"); last = performance.now(); }
+  const prev = queue.at(-1) || dir;
+  if ((dv[0] === -prev[0] && dv[1] === -prev[1]) || (dv[0] === prev[0] && dv[1] === prev[1]) || queue.length > 2) return;
+  queue.push(dv);
+}
+addEventListener("keydown", (e) => {
+  const dv = DIRS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (!dv || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  steer(upright ? [dv[1], dv[0]] : dv);
+});
+let touch = null;
+cv.addEventListener("pointerdown", (e) => { touch = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener("pointerup", (e) => {
+  if (!touch) return;
+  const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+  touch = null;
+  if (Math.hypot(dx, dy) < 18) { if (mode !== "play") steer(dir); return; }
+  const sv = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+  steer(upright ? [sv[1], sv[0]] : sv);
+});
+cv.addEventListener("pointermove", (e) => {
+  const r = cv.getBoundingClientRect(), a = Math.floor((e.clientX - r.left - ox) / cell), b = Math.floor((e.clientY - r.top) / cell - HEAD);
+  const [x, y] = upright ? [b, a] : [a, b], d = dayAt.get(`${x},${y}`);
+  if (!d) return hideTip();
+  const [sx, sy] = toScreen(x, y);
+  showTip(label(d), r.left + sx, r.top + sy - cell / 2);
+});
+cv.addEventListener("pointerleave", hideTip);
+
+function sq(x, y, size, color, radius) {
+  const [cx, cy] = toScreen(x, y), s = size * cell;
+  ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(cx - s / 2, cy - s / 2, s, s, radius * s); ctx.fill();
+}
+function draw(now) {
+  ctx.clearRect(0, 0, W, H);
+  for (const d of days) { const f = food.get(`${d.x},${d.y}`); sq(d.x, d.y, 0.76, f ? C.levels[f.level] : C.levels[0], 0.2); }
+  // Bites: the square flashes and shrinks, a ring bursts, the count floats up.
+  ctx.textAlign = "center"; ctx.font = `700 ${Math.max(10, cell * 0.72)}px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif`;
+  fx = fx.filter((e) => now - e.t < 900);
+  for (const e of fx) {
+    const t = (now - e.t) / 1000, [cx, cy] = toScreen(e.x, e.y);
+    if (t < 0.25) { ctx.globalAlpha = 1 - t / 0.25; sq(e.x, e.y, 0.76 * (1.5 - 2 * t), C.fg, 0.2); }
+    if (t < 0.5) {
+      ctx.globalAlpha = 1 - t / 0.5; ctx.strokeStyle = C.accent; ctx.lineWidth = Math.max(1.5, cell * 0.12);
+      ctx.beginPath(); ctx.arc(cx, cy, cell * (0.4 + 1.6 * t), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.3; ctx.fillStyle = C.accent;
+    ctx.fillText(`+${e.n}`, cx, cy - cell * (0.7 + 1.1 * Math.min(t / 0.8, 1)));
+    ctx.globalAlpha = 1;
+  }
+  // Snake: tapering body, head with eyes facing the way it moves, a gulp on every bite.
+  const len = snake.length;
+  for (let i = len - 1; i >= 1; i--) {
+    ctx.globalAlpha = 1 - (0.55 * i) / len;
+    sq(snake[i][0], snake[i][1], 0.72 - (0.3 * i) / len, C.fg, 0.32);
+  }
+  ctx.globalAlpha = mode === "over" ? 0.5 : 1;
+  const g = Math.max(0, 1 - (now - gulp) / 140), [hx, hy] = snake[0];
+  sq(hx, hy, 0.86 + 0.3 * Math.sin(g * Math.PI), C.fg, 0.3);
+  const [cx, cy] = toScreen(hx, hy), f = cell * 0.2, side = cell * 0.18, [ex, ey] = upright ? [dir[1], dir[0]] : dir;
+  ctx.fillStyle = C.levels[0];
+  for (const k of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(cx + ex * f - ey * side * k, cy + ey * f + ex * side * k, cell * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function frame(now) {
+  if (now - last > 1000) last = now; // back from a hidden tab: don't fast-forward
+  while ((mode === "demo" || mode === "play") && now - last >= tick) { last += tick; step(now); }
+  draw(now);
+  requestAnimationFrame(frame);
+}
+reset(reduce ? "idle" : "demo");
+requestAnimationFrame(frame);
+
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); render3d(); });
+</script>
+</body>
+</html>
